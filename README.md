@@ -82,3 +82,6 @@ Example request:
 ```
 
 The host app remains responsible for supplying actual callable tools, validating arguments, enforcing permissions, requesting approvals, executing actions, and returning tool results to the model.
+
+
+Chat requests may also include `availablePlugins` (provider IDs or app-specific manifests). Retzef Brain ranks only those supplied plugins, adds the matching capability context to Retzef Code, and returns `pluginRecommendations` (`plugin_recommendations` on the OpenAI-compatible API). The host app still executes its own tools and enforces its own approval and permission rules.

@@ -1,3 +1,4 @@
+import { discoverAvailablePlugins } from "../../brain/plugins/intelligence.js";
 import { verifyApiKey } from "../../brain/key-store.js";
 import { listTrainingExamples } from "../../brain/training-store.js";
 import { generateRetzefResponse } from "../chat.js";
@@ -70,7 +71,12 @@ export default async function handler(req, res) {
     if (!latestUser) return res.status(400).json({ error: { message: "messages must contain at least one text user message", type: "invalid_request_error" } });
     const prompt = messages.map((message) => `${message.role}: ${message.content}`).join("\n");
     const trainingExamples = await listTrainingExamples(identity.id, modelId, 8);
-    const answer = await generateRetzefResponse({ modelId, prompt, messages, trainingExamples });
+    let pluginDiscovery = null;
+    if (Array.isArray(body.availablePlugins)) {
+      try { pluginDiscovery = discoverAvailablePlugins(latestUser.content, body.availablePlugins); }
+      catch (error) { return res.status(400).json({ error: { message: String(error?.message || "Invalid plugin manifest.").slice(0, 200), type: "invalid_request_error" } }); }
+    }
+    const answer = await generateRetzefResponse({ modelId, prompt, messages, trainingExamples, pluginDiscovery });
     const completionChars = String(answer || "").length;
     const promptChars = prompt.length;
     return res.status(200).json({
@@ -78,6 +84,7 @@ export default async function handler(req, res) {
       object: "chat.completion",
       created: Math.floor(Date.now() / 1000),
       model: modelId,
+      plugin_recommendations: pluginDiscovery?.recommendations || [],
       choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }],
       usage: {
         prompt_tokens: Math.ceil(promptChars / 4),
