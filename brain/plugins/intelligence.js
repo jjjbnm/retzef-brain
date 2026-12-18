@@ -1,6 +1,6 @@
 import { PLUGIN_PROVIDERS } from "./catalog.js";
 
-const WORDS = /[\\p{L}\\p{N}][\\p{L}\\p{N}._-]*/gu;
+const WORDS = /[\p{L}\p{N}][\p{L}\p{N}._-]*/gu;
 const INTENTS = {
   website: ["website", "web", "site", "frontend", "landing", "אתר", "אתרים", "דף", "דפים"],
   app: ["app", "application", "mobile", "android", "ios", "אפליקציה", "אפליקציות"],
