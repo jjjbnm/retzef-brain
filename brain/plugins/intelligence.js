@@ -16,10 +16,10 @@ const INTENTS = {
 };
 
 const CAPABILITY_HINTS = {
-  website: ["website", "web", "frontend", "hosting", "deployment", "project-development"],
+  website: ["website", "web", "frontend", "hosting", "deployment", "project-development", "repository", "github", "source-control"],
   app: ["app", "mobile", "application", "project-development"],
   code: ["code", "coding", "development", "project-development", "repository"],
-  debugging: ["debug", "bug", "testing", "build-debugging", "code-review"],
+  debugging: ["debug", "bug", "testing", "build-debugging", "code-review", "repository", "source-control"],
   repository: ["repository", "source-control", "github", "git"],
   deployment: ["deployment", "hosting", "vercel", "publish"],
   game: ["game", "game-development", "unreal", "blueprints", "cpp", "unity", "godot"],
@@ -30,7 +30,10 @@ const CAPABILITY_HINTS = {
 };
 
 function tokens(value) {
-  return new Set((String(value || "").toLocaleLowerCase().match(WORDS) || []).map(x => x.replace(/[._-]/g, "")));
+  return new Set((String(value || "").toLocaleLowerCase().match(WORDS) || []).map(x => {
+    const word = x.replace(/[._-]/g, "");
+    return /^[בלכמהוש][\u0590-\u05FF]{3,}$/.test(word) ? word.slice(1) : word;
+  }));
 }
 
 function normalizeAvailable(availablePlugins) {
