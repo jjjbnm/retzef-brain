@@ -70,7 +70,7 @@ External write operations, deployment actions, and repository mutations must use
 
 ### App-aware Plugin Intelligence
 
-`POST /api/plugin-discovery` accepts a task and the plugin manifests actually available in the calling app. It ranks matching plugins using their names, descriptions, capabilities, and tool descriptions. The app may pass known provider IDs (for example `github` and `vercel`) or app-specific manifest objects. The response contains recommendations and tool descriptions only; it does not execute tools, connect accounts, or grant permissions. Retzef Code is instructed to treat the app-supplied list as authoritative and never assume unavailable plugins exist.
+The chat APIs accept an optional `availablePlugins` array containing provider IDs (for example `github` and `vercel`) or app-specific plugin manifest objects. Retzef Brain ranks matching plugins using their names, descriptions, capabilities, and tool descriptions, adds the matching context to Retzef Code, and returns recommendations. It does not execute tools, connect accounts, or grant permissions. Retzef Code is instructed to treat the app-supplied list as authoritative and never assume unavailable plugins exist.
 
 Example request:
 
