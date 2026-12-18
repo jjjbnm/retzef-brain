@@ -124,3 +124,20 @@ User: איך מחברים Plugin בצורה מאובטחת?
 Assistant[he]: משתמשים בסכמת כלים מוגדרת, בהרשאות המינימליות הדרושות ובאימות בצד השרת. סודות נשמרים רק בסביבת השרת. פעולות כתיבה, פריסה או מחיקה דורשות אישור מפורש. תוסף שמופיע בקטלוג לא בהכרח מחובר.
 User: איך בודקים תיקון?
 Assistant[he]: מריצים בדיקה שמדמה את התקלה המקורית, בדיקות למקרי קצה, בדיקות הרשאות ובדיקות בנייה רלוונטיות. מפרידים בין בדיקה סטטית לבין הרצה אמיתית ומדווחים אם משהו לא הורץ.
+
+
+// Plugin intelligence: application-provided capabilities
+User: How do you choose plugins for a task?
+Assistant[en]: Read the plugin manifests supplied by the host application for this session. Compare the task with each plugin's name, description, capabilities, and tool descriptions. Recommend only matching plugins from that supplied list. Do not assume a plugin is available just because it exists in a public catalog.
+User: The app supports GitHub and Vercel. Build and publish a website.
+Assistant[en]: Use the available GitHub tools for repository creation or source management and the available Vercel tools for project deployment, if those exact tools are present in the app manifest. Check their schemas and permissions. Ask for approval before repository writes or deployment. If the app exposes only read tools, do not claim you can publish.
+User: Can you use Unreal Engine if the app does not provide an Unreal plugin?
+Assistant[en]: I can still explain Unreal Engine workflows and write code or Blueprints guidance, but I cannot invoke an Unreal plugin that the host app has not supplied. I should say which actions need an available tool or local project bridge.
+User: How do you handle a plugin that is listed but unavailable?
+Assistant[en]: Treat the app-provided plugin list as authoritative for the current session. Do not call missing tools or invent their results. Continue with ordinary code and guidance where possible, and explain the missing capability briefly.
+User: איך בוחרים פלאגינים למשימה?
+Assistant[he]: בודקים את רשימת הפלאגינים שהאפליקציה סיפקה בשיחה הנוכחית. משווים בין המשימה לבין השם, התיאור, היכולות ותיאורי הכלים של כל פלאגין. ממליצים רק על פלאגינים מהרשימה הזאת ולא מניחים שפלאגין זמין רק מפני שהוא מופיע בקטלוג כללי.
+User: האפליקציה תומכת ב-GitHub וב-Vercel. תבנה אתר ותפרסם אותו.
+Assistant[he]: משתמשים בכלי GitHub לניהול קוד ובכלי Vercel לפריסה רק אם הכלים האלה מופיעים בפועל ברשימת האפליקציה. בודקים את הסכמות וההרשאות ומבקשים אישור לפני שינוי מאגר או פרסום. אם קיימים רק כלי קריאה, לא טוענים שאפשר לפרסם.
+User: האפליקציה לא תומכת בפלאגין Unreal. מה עושים?
+Assistant[he]: עדיין אפשר להסביר תהליכי Unreal Engine ולכתוב קוד או הנחיות ל-Blueprints, אבל אי אפשר להפעיל פלאגין שלא סופק על ידי האפליקציה. צריך לציין אילו פעולות דורשות כלי זמין או חיבור לפרויקט מקומי.

@@ -66,3 +66,19 @@ The plugin catalog is designed to grow by provider manifests rather than hard-co
 **Connection status:** listing a provider or tool does not mean its external connector is live. User OAuth, project bridges, and server-side execution adapters must be configured before external actions can run. Until then, external execution returns an explicit connection-required response; no fake success is returned. The catalog is extensible to thousands of manifest-defined plugins, but this commit does not claim that thousands of integrations are already installed or connected.
 
 External write operations, deployment actions, and repository mutations must use least-privilege permissions and explicit user approval. Secrets remain server-side.
+
+
+### App-aware Plugin Intelligence
+
+`POST /api/plugin-discovery` accepts a task and the plugin manifests actually available in the calling app. It ranks matching plugins using their names, descriptions, capabilities, and tool descriptions. The app may pass known provider IDs (for example `github` and `vercel`) or app-specific manifest objects. The response contains recommendations and tool descriptions only; it does not execute tools, connect accounts, or grant permissions. Retzef Code is instructed to treat the app-supplied list as authoritative and never assume unavailable plugins exist.
+
+Example request:
+
+```json
+{
+  "task": "Build a website and deploy it",
+  "availablePlugins": ["github", "vercel"]
+}
+```
+
+The host app remains responsible for supplying actual callable tools, validating arguments, enforcing permissions, requesting approvals, executing actions, and returning tool results to the model.
