@@ -106,8 +106,9 @@ function cleanText(value, limit = MAX_MESSAGE_CHARS) {
 
 function normalizeCalls(response) {
   if (Array.isArray(response?.toolCalls)) return response.toolCalls;
-  if (Array.isArray(response?.tool_calls)) {
-    return response.tool_calls.map((call) => ({
+  const calls = response?.choices?.[0]?.message?.tool_calls ?? response?.tool_calls;
+  if (Array.isArray(calls)) {
+    return calls.map((call) => ({
       id: call.id,
       name: call.function?.name,
       arguments: call.function?.arguments
@@ -239,9 +240,12 @@ function normalizeHistory(prompt, suppliedMessages, latestUser) {
   const kept = [];
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index];
-    const cost = message.content.length + 32;
+    const preserved = { role: message.role, content: message.content };
+    if (Array.isArray(message.tool_calls)) preserved.tool_calls = message.tool_calls;
+    if (typeof message.tool_call_id === "string") preserved.tool_call_id = message.tool_call_id;
+    const cost = message.content.length + JSON.stringify(preserved).length + 32;
     if (kept.length > 1 && total + cost > MAX_CONTEXT_CHARS) break;
-    kept.unshift({ role: message.role, content: message.content });
+    kept.unshift(preserved);
     total += cost;
   }
   return kept;

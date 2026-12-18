@@ -13,8 +13,9 @@ test("normalizeToolDefinitions rejects malformed and excessive tool definitions"
   assert.deepEqual(normalizeToolDefinitions(Array(51).fill({ type: "function", function: { name: "x", parameters: { type: "object" } } })), []);
 });
 
-test("normalizeCalls extracts provider function calls", () => {
-  const calls = normalizeCalls({ choices: [{ message: { tool_calls: [{ id: "call_1", function: { name: "github_read_file", arguments: "{\\\"path\\\":\\\"README.md\\\"}" } }] } }] });
+test("normalizeCalls extracts nested OpenAI provider function calls", () => {
+  const args = JSON.stringify({ path: "README.md" });
+  const calls = normalizeCalls({ choices: [{ message: { tool_calls: [{ id: "call_1", function: { name: "github_read_file", arguments: args } }] } }] });
   assert.equal(calls[0].name, "github_read_file");
-  assert.equal(calls[0].arguments, "{\\\"path\\\":\\\"README.md\\\"}");
+  assert.equal(calls[0].arguments, args);
 });
