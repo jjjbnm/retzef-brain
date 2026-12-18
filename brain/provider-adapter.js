@@ -82,7 +82,7 @@ const MODEL_PROFILES = {
   }
 };
 
-const ALLOWED_HISTORY_ROLES = new Set(["user", "assistant"]);
+const ALLOWED_HISTORY_ROLES = new Set(["user", "assistant", "tool"]);
 const INSTRUCTION_ROLES = new Set(["system", "developer"]);
 const MAX_HISTORY_MESSAGES = 40;
 const MAX_MESSAGE_CHARS = 24000;
@@ -114,6 +114,19 @@ function normalizeCalls(response) {
     }));
   }
   return [];
+}
+
+export function normalizeToolDefinitions(tools) {
+  if (!Array.isArray(tools) || tools.length > 50) return [];
+  return tools.map((tool) => {
+    const fn = tool?.function;
+    const name = typeof fn?.name === "string" ? fn.name.trim() : "";
+    const description = typeof fn?.description === "string" ? fn.description.trim().slice(0, 1200) : "";
+    const parameters = fn?.parameters;
+    if (tool?.type !== "function" || !/^[a-zA-Z0-9_-]{1,64}$/.test(name) || !parameters || typeof parameters !== "object" || Array.isArray(parameters)) return null;
+    try { if (JSON.stringify(parameters).length > 20000) return null; } catch { return null; }
+    return { type: "function", function: { name, description, parameters } };
+  }).filter(Boolean);
 }
 
 function getProviderModel(modelId) {
@@ -203,8 +216,14 @@ function normalizeHistory(prompt, suppliedMessages, latestUser) {
   const source = Array.isArray(suppliedMessages) && suppliedMessages.length
     ? suppliedMessages
       .filter((message) => message && ALLOWED_HISTORY_ROLES.has(String(message.role || "").toLowerCase()))
-      .map((message) => ({ role: String(message.role).toLowerCase(), content: cleanText(message.content) }))
-      .filter((message) => message.content)
+      .map((message) => {
+        const role = String(message.role).toLowerCase();
+        const normalized = { role, content: cleanText(message.content) };
+        if (role === "assistant" && Array.isArray(message.tool_calls)) normalized.tool_calls = message.tool_calls.slice(0, 8);
+        if (role === "tool" && typeof message.tool_call_id === "string") normalized.tool_call_id = message.tool_call_id.slice(0, 120);
+        return normalized;
+      })
+      .filter((message) => message.content || message.tool_calls?.length)
     : parseTranscript(prompt, latestUser);
 
   const history = source.slice(-MAX_HISTORY_MESSAGES);
@@ -286,7 +305,7 @@ export function buildSystemInstruction(modelId, latestUser, trainingExamples = [
   return sections.join("\n\n");
 }
 
-function providerPayload(modelId, config, messages, latestUser, trainingExamples, callerInstructions) {
+function providerPayload(modelId, config, messages, latestUser, trainingExamples, callerInstructions, toolDefinitions = []) {
   const profile = MODEL_PROFILES[modelId] || MODEL_PROFILES["retzef-general"];
   const configuredMax = Number(process.env.RETZEF_AI_MAX_TOKENS);
   const maxTokens = Number.isFinite(configuredMax) && configuredMax >= 256
@@ -302,7 +321,8 @@ function providerPayload(modelId, config, messages, latestUser, trainingExamples
     max_tokens: maxTokens,
     ...(config.provider === "vercel-ai-gateway" && profile.reasoningEffort
       ? { reasoning: { effort: profile.reasoningEffort } }
-      : {})
+      : {}),
+    ...(toolDefinitions.length ? { tools: toolDefinitions, tool_choice: "auto" } : {})
   };
 }
 
@@ -358,14 +378,15 @@ async function fetchProvider(config, payload, timeoutMs) {
   throw lastError || new Error("Configured AI provider request failed.");
 }
 
-export async function generateProviderResponse({ modelId, prompt, messages, latestUser, trainingExamples = [] }) {
+export async function generateProviderResponse({ modelId, prompt, messages, latestUser, trainingExamples = [], tools = [] }) {
   const config = getProviderConfig(modelId);
   if (!config) return null;
   const userText = cleanText(latestUser, 12000);
   if (!userText) return null;
   const history = normalizeHistory(prompt, messages, userText);
   const callerInstructions = extractCallerInstructions(messages);
-  const payload = providerPayload(modelId, config, history, userText, trainingExamples, callerInstructions);
+  const toolDefinitions = normalizeToolDefinitions(tools);
+  const payload = providerPayload(modelId, config, history, userText, trainingExamples, callerInstructions, toolDefinitions);
   const timeoutMs = Math.min(90000, Math.max(10000, Number(process.env.RETZEF_AI_TIMEOUT_MS) || 45000));
   const response = await fetchProvider(config, payload, timeoutMs);
   const data = await response.json();
@@ -373,6 +394,13 @@ export async function generateProviderResponse({ modelId, prompt, messages, late
     throw new Error("Configured AI provider rejected the request.");
   }
   const answer = responseText(data);
+  const allowedNames = new Set(toolDefinitions.map(tool => tool.function.name));
+  const toolCalls = normalizeCalls(data).filter(call => allowedNames.has(call.name)).slice(0, 8).map((call, index) => {
+    const args = typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments ?? {});
+    if (args.length > 20000) return null;
+    return { id: String(call.id || `call_${index + 1}`).slice(0, 120), type: "function", function: { name: call.name, arguments: args } };
+  }).filter(Boolean);
+  if (toolCalls.length) return { answer, toolCalls };
   if (!answer) throw new Error("Configured AI provider returned an empty answer.");
   return answer;
 }

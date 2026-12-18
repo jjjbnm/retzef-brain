@@ -5,7 +5,7 @@ import { RetzefNeuralModel } from "../src/neural-model.js";
 import { RetzefSubwordNeuralModel } from "../src/subword-neural-model.js";
 import { retrieveGroundedAnswer } from "../src/retrieval.js";
 import { MODEL_CATALOG } from "../src/model-catalog.js";
-import { generateProviderResponse, getProviderConfig } from "../brain/provider-adapter.js";
+import { generateProviderResponse, getProviderConfig, normalizeToolDefinitions } from "../brain/provider-adapter.js";
 const cache = new Map();
 const definitions = Object.fromEntries(MODEL_CATALOG.map((model) => [model.id, {
   file: model.corpus,
@@ -118,7 +118,7 @@ export async function trainNativeModel(modelId, examples = []) {
   return { weights: model.toJSON(), stats, trainingExamples: cleanExamples.length };
 }
 
-export async function generateRetzefResponse({ modelId, prompt, messages = null, serializedModel = null, trainingExamples = [], pluginDiscovery = null }) {
+export async function generateRetzefResponse({ modelId, prompt, messages = null, serializedModel = null, trainingExamples = [], pluginDiscovery = null, availableTools = [] }) {
   if (!definitions[modelId]) throw new Error("Unknown Retzef model.");
   const userMessage = extractLatestUserMessage(prompt);
   if (!userMessage) return "שלח הודעה ואשמח לעזור. 😊";
@@ -128,7 +128,7 @@ export async function generateRetzefResponse({ modelId, prompt, messages = null,
     if (!providerMessages) providerMessages = [];
     providerMessages.push({ role: "developer", content: context });
   }
-  const providerAnswer = await generateProviderResponse({ modelId, prompt, messages: providerMessages || messages, latestUser: userMessage, trainingExamples });
+  const providerAnswer = await generateProviderResponse({ modelId, prompt, messages: providerMessages || messages, latestUser: userMessage, trainingExamples, tools: normalizeToolDefinitions(availableTools) });
   if (providerAnswer) return providerAnswer;
 
   const simpleReply = simpleConversationReply(userMessage);
@@ -181,10 +181,13 @@ export default async function handler(req, res) {
       try { pluginDiscovery = discoverAvailablePlugins(prompt, body.availablePlugins); }
       catch (error) { return res.status(400).json({ error: String(error?.message || "Invalid plugin manifest.").slice(0, 200) }); }
     }
-    const answer = await generateRetzefResponse({ modelId, prompt, messages, pluginDiscovery });
+    const result = await generateRetzefResponse({ modelId, prompt, messages, pluginDiscovery, availableTools: body?.availableTools });
+    const answer = typeof result === "string" ? result : String(result?.answer || "");
+    const toolCalls = Array.isArray(result?.toolCalls) ? result.toolCalls : [];
     const provider = getProviderConfig(modelId);
     return res.status(200).json({
       answer,
+      toolCalls,
       pluginRecommendations: pluginDiscovery?.recommendations || [],
       model: names[modelId],
       engine: provider?.provider || "retzef-grounded-retrieval-v1",

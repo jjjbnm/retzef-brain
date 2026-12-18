@@ -2,12 +2,13 @@ import { discoverAvailablePlugins } from "../../brain/plugins/intelligence.js";
 import { verifyApiKey } from "../../brain/key-store.js";
 import { listTrainingExamples } from "../../brain/training-store.js";
 import { generateRetzefResponse } from "../chat.js";
+import { normalizeToolDefinitions } from "../../brain/provider-adapter.js";
 import { isSupportedModel } from "../../src/model-catalog.js";
 
 const MAX_MESSAGES = 50;
 const MAX_MESSAGE_CHARS = 24000;
 const MAX_TOTAL_CHARS = 100000;
-const ALLOWED_ROLES = new Set(["system", "developer", "user", "assistant"]);
+const ALLOWED_ROLES = new Set(["system", "developer", "user", "assistant", "tool"]);
 
 function readJsonBody(body) {
   if (typeof body !== "string") return body;
@@ -21,11 +22,16 @@ function normalizeMessages(messages) {
   let total = 0;
   for (const message of messages) {
     if (!message || !ALLOWED_ROLES.has(String(message.role || "").toLowerCase()) || typeof message.content !== "string") return null;
+    const role = String(message.role).toLowerCase();
     const content = message.content.replace(/\u0000/g, "").trim();
-    if (!content || content.length > MAX_MESSAGE_CHARS) return null;
+    const toolCalls = role === "assistant" && Array.isArray(message.tool_calls) ? message.tool_calls.slice(0, 8) : null;
+    if ((!content && !toolCalls?.length) || content.length > MAX_MESSAGE_CHARS) return null;
     total += content.length;
     if (total > MAX_TOTAL_CHARS) return null;
-    normalized.push({ role: String(message.role).toLowerCase(), content });
+    const normalizedMessage = { role, content };
+    if (toolCalls) normalizedMessage.tool_calls = toolCalls;
+    if (role === "tool" && typeof message.tool_call_id === "string") normalizedMessage.tool_call_id = message.tool_call_id.slice(0, 120);
+    normalized.push(normalizedMessage);
   }
   return normalized;
 }
@@ -76,8 +82,10 @@ export default async function handler(req, res) {
       try { pluginDiscovery = discoverAvailablePlugins(latestUser.content, body.availablePlugins); }
       catch (error) { return res.status(400).json({ error: { message: String(error?.message || "Invalid plugin manifest.").slice(0, 200), type: "invalid_request_error" } }); }
     }
-    const answer = await generateRetzefResponse({ modelId, prompt, messages, trainingExamples, pluginDiscovery });
-    const completionChars = String(answer || "").length;
+    const result = await generateRetzefResponse({ modelId, prompt, messages, trainingExamples, pluginDiscovery, availableTools: normalizeToolDefinitions(body.tools) });
+    const answer = typeof result === "string" ? result : String(result?.answer || "");
+    const toolCalls = Array.isArray(result?.toolCalls) ? result.toolCalls : [];
+    const completionChars = answer.length;
     const promptChars = prompt.length;
     return res.status(200).json({
       id: "chatcmpl_" + Date.now().toString(36),
@@ -85,7 +93,7 @@ export default async function handler(req, res) {
       created: Math.floor(Date.now() / 1000),
       model: modelId,
       plugin_recommendations: pluginDiscovery?.recommendations || [],
-      choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }],
+      choices: [{ index: 0, message: { role: "assistant", content: answer, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: toolCalls.length ? "tool_calls" : "stop" }],
       usage: {
         prompt_tokens: Math.ceil(promptChars / 4),
         completion_tokens: Math.ceil(completionChars / 4),
